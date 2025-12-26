@@ -1,0 +1,922 @@
+// 全局变量
+let currentMode = 'simplified';
+let companyData = {
+    industry: 'tech',
+    registeredCapital: 100,
+    industryWeights: null
+};
+
+let shareholders = [];
+let financingRounds = [];
+let equityChart = null;
+
+// 行业权重数据
+const industryWeightsData = {
+    tech: { capital: 0.3, tech: 0.35, operation: 0.2, resource: 0.15 },
+    manufacturing: { capital: 0.5, tech: 0.2, operation: 0.15, resource: 0.15 },
+    service: { capital: 0.35, tech: 0.1, operation: 0.3, resource: 0.25 },
+    trade: { capital: 0.25, tech: 0.1, operation: 0.4, resource: 0.25 }
+};
+
+// 初始化
+document.addEventListener('DOMContentLoaded', function() {
+    initApp();
+    loadSampleData();
+});
+
+function initApp() {
+    // 加载行业权重
+    loadIndustryWeights();
+    
+    // 初始化股东表格
+    initShareholdersTable();
+    
+    // 初始化融资表格
+    initFinancingTable();
+    
+    // 绑定事件
+    bindEvents();
+}
+
+function loadSampleData() {
+    // 添加示例股东数据
+    addShareholder('A', '创始人', 60, 9, 1, 6, 5);
+    addShareholder('B', '联合创始人', 20, 3, 2, 3, 1);
+    addShareholder('C', '联合创始人', 20, 3, 1, 2, 1);
+    
+    // 计算初始股权
+    calculateEquity();
+    
+    // 添加示例融资轮次
+    addFinancingRound('天使轮', 500, 100);
+    addFinancingRound('A轮', 2000, 300);
+}
+
+function bindEvents() {
+    // 注册资本变化时重新计算
+    document.getElementById('registered-capital').addEventListener('input', calculateEquity);
+    
+    // 股权比例验证
+    document.getElementById('shareholders-body').addEventListener('input', validateInvestment);
+}
+
+// 模式切换功能
+function switchMode(mode) {
+    currentMode = mode;
+    const modeBadge = document.getElementById('mode-badge');
+    const currentModeSpan = document.getElementById('current-mode');
+    const modeDescription = document.getElementById('mode-description');
+    const switchToMode = document.getElementById('switch-to-mode');
+    
+    if (mode === 'simplified') {
+        modeBadge.textContent = '简化模式';
+        modeBadge.className = 'badge bg-info ms-2';
+        currentModeSpan.textContent = '简化模式';
+        modeDescription.textContent = '适合初创企业快速使用，仅显示核心股权设计功能';
+        switchToMode.textContent = '专家模式';
+        document.getElementById('simplified-mode-content').style.display = 'block';
+        document.getElementById('expert-mode-content').style.display = 'none';
+    } else {
+        modeBadge.textContent = '专家模式';
+        modeBadge.className = 'badge bg-warning ms-2';
+        currentModeSpan.textContent = '专家模式';
+        modeDescription.textContent = '适合详细配置和专业顾问使用，包含完整功能模块';
+        switchToMode.textContent = '简化模式';
+        document.getElementById('simplified-mode-content').style.display = 'none';
+        document.getElementById('expert-mode-content').style.display = 'block';
+        loadExpertMode();
+    }
+    
+    // 更新导航菜单
+    updateNavigation();
+}
+
+function toggleMode() {
+    switchMode(currentMode === 'simplified' ? 'expert' : 'simplified');
+}
+
+// 企业画像功能
+function loadIndustryWeights() {
+    const industry = document.getElementById('company-industry').value;
+    companyData.industry = industry;
+    companyData.industryWeights = industryWeightsData[industry];
+    
+    // 更新行业权重显示
+    const weights = companyData.industryWeights;
+    const detailsDiv = document.getElementById('industry-weights-details');
+    
+    detailsDiv.innerHTML = `
+        <div class="row">
+            <div class="col-6">
+                <small class="text-muted">资金权重</small>
+                <div class="progress mb-2">
+                    <div class="progress-bar bg-success" style="width: ${weights.capital * 100}%">
+                        ${(weights.capital * 100).toFixed(0)}%
+                    </div>
+                </div>
+            </div>
+            <div class="col-6">
+                <small class="text-muted">技术权重</small>
+                <div class="progress mb-2">
+                    <div class="progress-bar bg-info" style="width: ${weights.tech * 100}%">
+                        ${(weights.tech * 100).toFixed(0)}%
+                    </div>
+                </div>
+            </div>
+            <div class="col-6">
+                <small class="text-muted">运营权重</small>
+                <div class="progress mb-2">
+                    <div class="progress-bar bg-warning" style="width: ${weights.operation * 100}%">
+                        ${(weights.operation * 100).toFixed(0)}%
+                    </div>
+                </div>
+            </div>
+            <div class="col-6">
+                <small class="text-muted">资源权重</small>
+                <div class="progress mb-2">
+                    <div class="progress-bar bg-danger" style="width: ${weights.resource * 100}%">
+                        ${(weights.resource * 100).toFixed(0)}%
+                    </div>
+                </div>
+            </div>
+        </div>
+    `;
+    
+    // 重新计算股权
+    calculateEquity();
+}
+
+// 股东管理功能
+function initShareholdersTable() {
+    const tbody = document.getElementById('shareholders-body');
+    tbody.innerHTML = '';
+}
+
+function addShareholder(name = '', type = '创始人', investment = 0, capitalScore = 0, techScore = 0, operationScore = 0, resourceScore = 0) {
+    shareholders.push({
+        id: Date.now(),
+        name: name || `股东${shareholders.length + 1}`,
+        type: type,
+        investment: investment,
+        capitalScore: capitalScore,
+        techScore: techScore,
+        operationScore: operationScore,
+        resourceScore: resourceScore
+    });
+    
+    renderShareholdersTable();
+    calculateEquity();
+}
+
+function renderShareholdersTable() {
+    const tbody = document.getElementById('shareholders-body');
+    const totalCapital = parseFloat(document.getElementById('registered-capital').value) || 100;
+    
+    let html = '';
+    let totalInvestment = 0;
+    
+    shareholders.forEach((shareholder, index) => {
+        const investmentPercent = (shareholder.investment / totalCapital * 100).toFixed(1);
+        totalInvestment += shareholder.investment;
+        
+        html += `
+            <tr data-id="${shareholder.id}">
+                <td>
+                    <input type="text" class="form-control form-control-sm" 
+                           value="${shareholder.name}" 
+                           onchange="updateShareholder(${shareholder.id}, 'name', this.value)">
+                </td>
+                <td>
+                    <select class="form-select form-select-sm" 
+                            onchange="updateShareholder(${shareholder.id}, 'type', this.value)">
+                        <option value="创始人" ${shareholder.type === '创始人' ? 'selected' : ''}>创始人</option>
+                        <option value="联合创始人" ${shareholder.type === '联合创始人' ? 'selected' : ''}>联合创始人</option>
+                        <option value="核心员工" ${shareholder.type === '核心员工' ? 'selected' : ''}>核心员工</option>
+                        <option value="投资人" ${shareholder.type === '投资人' ? 'selected' : ''}>投资人</option>
+                        <option value="资源方" ${shareholder.type === '资源方' ? 'selected' : ''}>资源方</option>
+                    </select>
+                </td>
+                <td>
+                    <input type="number" class="form-control form-control-sm" 
+                           value="${shareholder.investment}" min="0" step="1"
+                           onchange="updateShareholder(${shareholder.id}, 'investment', parseFloat(this.value) || 0)">
+                </td>
+                <td class="text-center">
+                    <span class="badge bg-info">${investmentPercent}%</span>
+                </td>
+                <td>
+                    <input type="number" class="score-input" 
+                           value="${shareholder.capitalScore}" min="0" max="10" step="0.1"
+                           onchange="updateShareholder(${shareholder.id}, 'capitalScore', parseFloat(this.value) || 0)">
+                </td>
+                <td>
+                    <input type="number" class="score-input" 
+                           value="${shareholder.techScore}" min="0" max="10" step="0.1"
+                           onchange="updateShareholder(${shareholder.id}, 'techScore', parseFloat(this.value) || 0)">
+                </td>
+                <td>
+                    <input type="number" class="score-input" 
+                           value="${shareholder.operationScore}" min="0" max="10" step="0.1"
+                           onchange="updateShareholder(${shareholder.id}, 'operationScore', parseFloat(this.value) || 0)">
+                </td>
+                <td>
+                    <input type="number" class="score-input" 
+                           value="${shareholder.resourceScore}" min="0" max="10" step="0.1"
+                           onchange="updateShareholder(${shareholder.id}, 'resourceScore', parseFloat(this.value) || 0)">
+                </td>
+                <td>
+                    <button class="btn btn-sm btn-outline-danger" 
+                            onclick="removeShareholder(${shareholder.id})">
+                        <i class="fas fa-trash"></i>
+                    </button>
+                </td>
+            </tr>
+        `;
+    });
+    
+    tbody.innerHTML = html;
+    
+    // 验证投资总额
+    validateInvestment();
+}
+
+function updateShareholder(id, field, value) {
+    const shareholder = shareholders.find(s => s.id === id);
+    if (shareholder) {
+        shareholder[field] = value;
+        calculateEquity();
+    }
+}
+
+function removeShareholder(id) {
+    shareholders = shareholders.filter(s => s.id !== id);
+    renderShareholdersTable();
+    calculateEquity();
+}
+
+function validateInvestment() {
+    const totalCapital = parseFloat(document.getElementById('registered-capital').value) || 100;
+    const totalInvestment = shareholders.reduce((sum, s) => sum + (s.investment || 0), 0);
+    
+    const validationAlert = document.getElementById('validation-alert');
+    
+    if (Math.abs(totalInvestment - totalCapital) < 0.01) {
+        validationAlert.style.display = 'none';
+    } else {
+        validationAlert.style.display = 'block';
+        validationAlert.innerHTML = `
+            <i class="fas fa-exclamation-triangle me-1"></i>
+            出资总额 ${totalInvestment}万元 ≠ 注册资本 ${totalCapital}万元 
+            <span class="text-danger">(${totalInvestment > totalCapital ? '超出' : '不足'} ${Math.abs(totalInvestment - totalCapital)}万元)</span>
+        `;
+    }
+}
+
+// 股权计算核心功能
+function calculateEquity() {
+    if (!companyData.industryWeights || shareholders.length === 0) return;
+    
+    const weights = companyData.industryWeights;
+    const totalCapital = parseFloat(document.getElementById('registered-capital').value) || 100;
+    
+    // 计算每个股东的贡献度得分
+    shareholders.forEach(shareholder => {
+        // 资金评分基于出资比例
+        const capitalScore = (shareholder.investment / totalCapital) * 10;
+        shareholder.capitalScore = capitalScore;
+        
+        // 计算加权总得分
+        shareholder.contributionScore = 
+            (capitalScore * weights.capital) +
+            (shareholder.techScore * weights.tech) +
+            (shareholder.operationScore * weights.operation) +
+            (shareholder.resourceScore * weights.resource);
+    });
+    
+    // 计算总贡献度
+    const totalContribution = shareholders.reduce((sum, s) => sum + s.contributionScore, 0);
+    
+    // 计算股权分配比例
+    shareholders.forEach(shareholder => {
+        shareholder.equityPercentage = (shareholder.contributionScore / totalContribution) * 100;
+    });
+    
+    // 更新显示
+    updateEquityResults();
+    renderEquityChart();
+    updateFinancingTable();
+    updateExpertAdvice();
+}
+
+function updateEquityResults() {
+    const tbody = document.getElementById('equity-results-body');
+    let html = '';
+    
+    shareholders.forEach(shareholder => {
+        const investmentPercent = (shareholder.investment / companyData.registeredCapital * 100).toFixed(1);
+        const equityPercent = shareholder.equityPercentage.toFixed(1);
+        const contributionScore = shareholder.contributionScore.toFixed(2);
+        
+        let controlStatus = '';
+        let statusClass = '';
+        
+        if (shareholder.type === '创始人') {
+            if (equityPercent >= 67) {
+                controlStatus = '✅ 控制权稳定';
+                statusClass = 'control-stable';
+            } else if (equityPercent >= 51) {
+                controlStatus = '✅ 相对控股';
+                statusClass = 'control-relative';
+            } else if (equityPercent >= 34) {
+                controlStatus = '🔵 一票否决权';
+                statusClass = 'control-veto';
+            } else {
+                controlStatus = '⚠ 控制权丧失';
+                statusClass = 'control-lost';
+            }
+        }
+        
+        html += `
+            <tr>
+                <td><strong>${shareholder.name}</strong><br><small class="text-muted">${shareholder.type}</small></td>
+                <td>${investmentPercent}%</td>
+                <td>${contributionScore}</td>
+                <td><span class="badge bg-success">${equityPercent}%</span></td>
+                <td class="${statusClass}">${controlStatus}</td>
+            </tr>
+        `;
+    });
+    
+    tbody.innerHTML = html;
+}
+
+function renderEquityChart() {
+    const ctx = document.getElementById('equity-pie-chart').getContext('2d');
+    
+    // 准备数据
+    const labels = shareholders.map(s => s.name);
+    const data = shareholders.map(s => s.equityPercentage);
+    const colors = generateColors(shareholders.length);
+    
+    // 销毁旧图表
+    if (equityChart) {
+        equityChart.destroy();
+    }
+    
+    // 创建新图表
+    equityChart = new Chart(ctx, {
+        type: 'pie',
+        data: {
+            labels: labels,
+            datasets: [{
+                data: data,
+                backgroundColor: colors,
+                borderWidth: 2,
+                borderColor: '#fff'
+            }]
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: {
+                legend: {
+                    position: 'right',
+                    labels: {
+                        padding: 20,
+                        usePointStyle: true,
+                        font: {
+                            size: 12,
+                            family: 'Inter'
+                        }
+                    }
+                },
+                tooltip: {
+                    callbacks: {
+                        label: function(context) {
+                            const label = context.label || '';
+                            const value = context.parsed || 0;
+                            return `${label}: ${value.toFixed(1)}%`;
+                        }
+                    }
+                }
+            }
+        }
+    });
+}
+
+function generateColors(count) {
+    const colors = [];
+    const hueStep = 360 / count;
+    
+    for (let i = 0; i < count; i++) {
+        const hue = i * hueStep;
+        colors.push(`hsl(${hue}, 70%, 60%)`);
+    }
+    
+    return colors;
+}
+
+// 融资稀释功能
+function initFinancingTable() {
+    const tbody = document.getElementById('financing-table-body');
+    tbody.innerHTML = '';
+}
+
+function addFinancingRound(name = '', preMoney = 0, amount = 0) {
+    financingRounds.push({
+        id: Date.now(),
+        name: name,
+        preMoney: preMoney,
+        amount: amount
+    });
+    
+    updateFinancingTable();
+}
+
+function updateFinancingTable() {
+    const tbody = document.getElementById('financing-table-body');
+    const founderEquity = shareholders.find(s => s.type === '创始人')?.equityPercentage || 0;
+    
+    let html = '';
+    let currentEquity = founderEquity / 100; // 转换为小数
+    
+    // 初始状态行
+    html += `
+        <tr>
+            <td><strong>初始状态</strong></td>
+            <td>${document.getElementById('initial-valuation').value || 100}</td>
+            <td>0</td>
+            <td>${document.getElementById('initial-valuation').value || 100}</td>
+            <td>0%</td>
+            <td>${(currentEquity * 100).toFixed(1)}%</td>
+            <td class="${getControlStatusClass(currentEquity * 100)}">
+                ${getControlStatus(currentEquity * 100)}
+            </td>
+        </tr>
+    `;
+    
+    // 融资轮次行
+    financingRounds.forEach((round, index) => {
+        const postMoney = round.preMoney + round.amount;
+        const investorPercent = (round.amount / postMoney) * 100;
+        currentEquity = currentEquity * (1 - investorPercent / 100);
+        
+        html += `
+            <tr>
+                <td>
+                    <input type="text" class="form-control form-control-sm" 
+                           value="${round.name}" 
+                           onchange="updateFinancingRound(${round.id}, 'name', this.value)">
+                </td>
+                <td>
+                    <input type="number" class="form-control form-control-sm" 
+                           value="${round.preMoney}" min="0"
+                           onchange="updateFinancingRound(${round.id}, 'preMoney', parseFloat(this.value) || 0)">
+                </td>
+                <td>
+                    <input type="number" class="form-control form-control-sm" 
+                           value="${round.amount}" min="0"
+                           onchange="updateFinancingRound(${round.id}, 'amount', parseFloat(this.value) || 0)">
+                </td>
+                <td>${postMoney.toFixed(0)}</td>
+                <td>${investorPercent.toFixed(1)}%</td>
+                <td>${(currentEquity * 100).toFixed(1)}%</td>
+                <td class="${getControlStatusClass(currentEquity * 100)}">
+                    ${getControlStatus(currentEquity * 100)}
+                </td>
+            </tr>
+        `;
+    });
+    
+    tbody.innerHTML = html;
+}
+
+function updateFinancingRound(id, field, value) {
+    const round = financingRounds.find(r => r.id === id);
+    if (round) {
+        round[field] = value;
+        updateFinancingTable();
+    }
+}
+
+function getControlStatus(equityPercent) {
+    if (equityPercent >= 67) return '✅ 控制权稳定';
+    if (equityPercent >= 51) return '✅ 相对控股';
+    if (equityPercent >= 34) return '🔵 一票否决权';
+    return '⚠ 控制权丧失';
+}
+
+function getControlStatusClass(equityPercent) {
+    if (equityPercent >= 67) return 'control-stable';
+    if (equityPercent >= 51) return 'control-relative';
+    if (equityPercent >= 34) return 'control-veto';
+    return 'control-lost';
+}
+
+// 估值方法功能
+function showValuationMethods() {
+    const modalContent = document.getElementById('valuation-methods-content');
+    
+    const content = `
+        <div class="table-responsive">
+            <table class="table table-bordered">
+                <thead class="table-light">
+                    <tr>
+                        <th>行业大类</th>
+                        <th>行业细分示例</th>
+                        <th>核心价值锚点</th>
+                        <th>通用权威估值方法</th>
+                        <th>计算逻辑（权威公式）</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr>
+                        <td>重资产行业</td>
+                        <td>制造、地产、能源、基建</td>
+                        <td>实物资产 / 净资产</td>
+                        <td>1. 净资产法<br>2. 重置成本法</td>
+                        <td>1. 净资产法：= 总资产 - 总负债<br>2. 重置成本法：= 重新购置资产的总成本 - 折旧</td>
+                    </tr>
+                    <tr>
+                        <td>轻资产增长型行业</td>
+                        <td>互联网、科技、SaaS、AI</td>
+                        <td>用户 / 营收增长</td>
+                        <td>1. 用户价值法<br>2. 营收倍数法</td>
+                        <td>1. 用户价值法：= 核心用户数 × 单用户行业估值<br>2. 营收倍数法：= 年营收 × 行业营收倍数（5-10 倍）</td>
+                    </tr>
+                    <tr>
+                        <td>消费服务行业</td>
+                        <td>零售、餐饮、新消费品牌</td>
+                        <td>营收 / 单店模型</td>
+                        <td>1. 营收倍数法<br>2. 单店估值法</td>
+                        <td>1. 营收倍数法：= 年营收 × 行业营收倍数（3-8 倍）<br>2. 单店估值法：= 单店年利润 × 单店倍数 × 门店数</td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+        
+        <div class="alert alert-info mt-3">
+            <i class="fas fa-lightbulb me-2"></i>
+            <strong>使用建议：</strong>初创企业通常采用营收倍数法或用户价值法；成熟企业可采用净资产法或市盈率法。
+        </div>
+    `;
+    
+    modalContent.innerHTML = content;
+    
+    // 显示模态框
+    const modal = new bootstrap.Modal(document.getElementById('valuationModal'));
+    modal.show();
+}
+
+// 专家建议功能
+function updateExpertAdvice() {
+    const founder = shareholders.find(s => s.type === '创始人');
+    const adviceDiv = document.getElementById('expert-advice');
+    
+    if (!founder) {
+        adviceDiv.textContent = '请至少添加一位创始人股东';
+        return;
+    }
+    
+    const founderEquity = founder.equityPercentage;
+    let advice = '';
+    
+    if (founderEquity < 34) {
+        advice = '创始人股权比例低于34%，已丧失一票否决权。建议通过AB股结构或投票权委托保持控制权。';
+    } else if (founderEquity < 51) {
+        advice = '创始人股权比例低于51%，建议通过一致行动人协议或股权代持等方式加强控制。';
+    } else if (founderEquity < 67) {
+        advice = '创始人拥有相对控股权。建议预留10-15%的期权池用于员工激励。';
+    } else {
+        advice = '创始人控制权稳定。可以考虑建立员工持股平台和引入外部投资人。';
+    }
+    
+    adviceDiv.textContent = advice;
+}
+
+// 专家模式功能
+function loadExpertMode() {
+    const expertContent = document.getElementById('expert-mode-content');
+    
+    expertContent.innerHTML = `
+        <div class="row">
+            <div class="col-12">
+                <div class="alert alert-warning">
+                    <i class="fas fa-cogs me-2"></i>
+                    <strong>专家模式已启用</strong> - 您可以使用所有高级功能，包括期权池管理、退出机制计算和股权架构设计。
+                </div>
+            </div>
+        </div>
+        
+        <div class="row">
+            <div class="col-md-6">
+                <div class="card mb-4">
+                    <div class="card-header bg-info text-white">
+                        <h6 class="mb-0"><i class="fas fa-gift me-2"></i>期权池管理</h6>
+                    </div>
+                    <div class="card-body">
+                        <div class="mb-3">
+                            <label class="form-label">期权池比例</label>
+                            <input type="range" class="form-range" id="options-pool-size" min="5" max="20" value="15" 
+                                   onchange="updateOptionsPool()">
+                            <div class="text-end">
+                                <span id="pool-size-value">15%</span>
+                                <small class="text-muted">（建议范围：10%-20%）</small>
+                            </div>
+                        </div>
+                        
+                        <div class="table-responsive">
+                            <table class="table table-sm">
+                                <thead>
+                                    <tr>
+                                        <th>股东</th>
+                                        <th>原持股比例</th>
+                                        <th>让渡比例</th>
+                                        <th>让渡后持股</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="options-pool-table">
+                                    <!-- 动态生成 -->
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            
+            <div class="col-md-6">
+                <div class="card mb-4">
+                    <div class="card-header bg-danger text-white">
+                        <h6 class="mb-0"><i class="fas fa-door-open me-2"></i>退出机制计算</h6>
+                    </div>
+                    <div class="card-body">
+                        <div class="mb-3">
+                            <label class="form-label">退出场景</label>
+                            <select class="form-select" id="exit-scenario" onchange="calculateExitPrice()">
+                                <option value="voluntary">主动离职</option>
+                                <option value="involuntary">被动离职</option>
+                                <option value="divorce">离婚分割</option>
+                                <option value="inheritance">继承过户</option>
+                            </select>
+                        </div>
+                        
+                        <div class="mb-3">
+                            <label class="form-label">公司当前净资产（万元）</label>
+                            <input type="number" class="form-control" id="net-assets" value="100" onchange="calculateExitPrice()">
+                        </div>
+                        
+                        <div class="mb-3">
+                            <label class="form-label">最近融资估值（万元）</label>
+                            <input type="number" class="form-control" id="recent-valuation" value="0" onchange="calculateExitPrice()">
+                        </div>
+                        
+                        <div class="alert alert-light">
+                            <h6>回购价格计算结果</h6>
+                            <p class="mb-1">适用公式：<span id="exit-formula"></span></p>
+                            <p class="mb-1">计算结果：<strong id="exit-price">0 万元</strong></p>
+                            <p class="mb-0"><small id="exit-suggestion"></small></p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+        
+        <div class="card mb-4">
+            <div class="card-header bg-dark text-white">
+                <h6 class="mb-0"><i class="fas fa-sitemap me-2"></i>股权架构设计框架</h6>
+            </div>
+            <div class="card-body">
+                <div class="row">
+                    <div class="col-md-4">
+                        <div class="card h-100">
+                            <div class="card-body">
+                                <h6 class="card-title">初创期架构</h6>
+                                <ul class="list-unstyled">
+                                    <li><i class="fas fa-check text-success me-2"></i>创始人持股≥51%</li>
+                                    <li><i class="fas fa-check text-success me-2"></i>动态调整机制</li>
+                                    <li><i class="fas fa-check text-success me-2"></i>股东协议书面化</li>
+                                </ul>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="col-md-4">
+                        <div class="card h-100">
+                            <div class="card-body">
+                                <h6 class="card-title">成长期架构</h6>
+                                <ul class="list-unstyled">
+                                    <li><i class="fas fa-check text-success me-2"></i>员工持股平台</li>
+                                    <li><i class="fas fa-check text-success me-2"></i>预留期权池</li>
+                                    <li><i class="fas fa-check text-success me-2"></i>AB股结构</li>
+                                </ul>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="col-md-4">
+                        <div class="card h-100">
+                            <div class="card-body">
+                                <h6 class="card-title">成熟期架构</h6>
+                                <ul class="list-unstyled">
+                                    <li><i class="fas fa-check text-success me-2"></i>集团化架构</li>
+                                    <li><i class="fas fa-check text-success me-2"></i>家族信托</li>
+                                    <li><i class="fas fa-check text-success me-2"></i>接班人计划</li>
+                                </ul>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    `;
+    
+    // 初始化专家模式功能
+    initExpertMode();
+}
+
+function initExpertMode() {
+    updateOptionsPool();
+    calculateExitPrice();
+}
+
+function updateOptionsPool() {
+    const poolSize = parseInt(document.getElementById('options-pool-size').value);
+    document.getElementById('pool-size-value').textContent = poolSize + '%';
+    
+    const tableBody = document.getElementById('options-pool-table');
+    let html = '';
+    
+    shareholders.forEach(shareholder => {
+        const originalEquity = shareholder.equityPercentage;
+        const transferRatio = poolSize / 100 * (originalEquity / 100);
+        const afterTransfer = originalEquity - (transferRatio * 100);
+        
+        html += `
+            <tr>
+                <td>${shareholder.name}</td>
+                <td>${originalEquity.toFixed(1)}%</td>
+                <td>${(transferRatio * 100).toFixed(1)}%</td>
+                <td>${afterTransfer.toFixed(1)}%</td>
+            </tr>
+        `;
+    });
+    
+    tableBody.innerHTML = html;
+}
+
+function calculateExitPrice() {
+    const scenario = document.getElementById('exit-scenario').value;
+    const netAssets = parseFloat(document.getElementById('net-assets').value) || 0;
+    const recentValuation = parseFloat(document.getElementById('recent-valuation').value) || 0;
+    const founder = shareholders.find(s => s.type === '创始人');
+    const founderEquity = founder ? founder.equityPercentage / 100 : 0;
+    
+    let formula = '';
+    let price = 0;
+    let suggestion = '';
+    
+    switch (scenario) {
+        case 'voluntary':
+            // 净资产法80%
+            formula = '净资产 × 持股比例 × 80%';
+            price = netAssets * founderEquity * 0.8;
+            suggestion = '建议条款："离职股东股权按审计净资产80%回购"';
+            break;
+            
+        case 'involuntary':
+            // 出资额原价
+            formula = '出资额原价';
+            price = founder ? founder.investment : 0;
+            suggestion = '建议条款："过错离职按原出资额回购"';
+            break;
+            
+        case 'divorce':
+            // 估值半价
+            formula = '最近估值 × 持股比例 × 50% × 50%';
+            price = recentValuation * founderEquity * 0.5 * 0.5;
+            suggestion = '建议条款："股权可分割但按公允价50%计价"';
+            break;
+            
+        case 'inheritance':
+            // 净资产法
+            formula = '净资产 × 持股比例';
+            price = netAssets * founderEquity;
+            suggestion = '建议条款："按继承发生时净资产计价"';
+            break;
+    }
+    
+    document.getElementById('exit-formula').textContent = formula;
+    document.getElementById('exit-price').textContent = price.toFixed(2) + ' 万元';
+    document.getElementById('exit-suggestion').textContent = suggestion;
+}
+
+// 导航功能
+function updateNavigation() {
+    const navItems = document.querySelectorAll('#nav-menu .list-group-item');
+    
+    navItems.forEach(item => {
+        item.addEventListener('click', function(e) {
+            e.preventDefault();
+            
+            // 移除所有active
+            navItems.forEach(i => i.classList.remove('active'));
+            
+            // 添加active到当前
+            this.classList.add('active');
+            
+            // 滚动到对应部分
+            const targetId = this.getAttribute('href').substring(1);
+            const targetElement = document.getElementById(targetId);
+            
+            if (targetElement) {
+                window.scrollTo({
+                    top: targetElement.offsetTop - 80,
+                    behavior: 'smooth'
+                });
+            }
+        });
+    });
+}
+
+// 导出功能
+function exportReport() {
+    const reportData = {
+        company: companyData,
+        shareholders: shareholders,
+        financingRounds: financingRounds,
+        calculatedAt: new Date().toISOString()
+    };
+    
+    // 创建下载链接
+    const dataStr = JSON.stringify(reportData, null, 2);
+    const dataBlob = new Blob([dataStr], {type: 'application/json'});
+    const url = URL.createObjectURL(dataBlob);
+    
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `股权设计报告_${new Date().toISOString().slice(0, 10)}.json`;
+    link.click();
+    
+    // 显示成功消息
+    showToast('报告已导出为JSON文件', 'success');
+}
+
+function saveProject() {
+    const projectData = {
+        company: companyData,
+        shareholders: shareholders,
+        financingRounds: financingRounds,
+        savedAt: new Date().toISOString()
+    };
+    
+    localStorage.setItem('equity-designer-project', JSON.stringify(projectData));
+    showToast('项目已保存到本地存储', 'success');
+}
+
+function loadTemplate() {
+    // 这里可以加载不同的模板
+    const templates = {
+        '科技型初创': {
+            industry: 'tech',
+            shareholders: [
+                { name: '创始人', type: '创始人', investment: 60 },
+                { name: 'CTO', type: '联合创始人', investment: 20 },
+                { name: 'COO', type: '联合创始人', investment: 20 }
+            ]
+        },
+        '制造型企业': {
+            industry: 'manufacturing',
+            shareholders: [
+                { name: '创始人', type: '创始人', investment: 70 },
+                { name: '生产总监', type: '核心员工', investment: 30 }
+            ]
+        }
+    };
+    
+    // 显示模板选择
+    showToast('模板加载功能已准备就绪', 'info');
+}
+
+// 工具函数
+function showToast(message, type = 'info') {
+    const toast = document.createElement('div');
+    toast.className = `toast align-items-center text-white bg-${type} border-0 position-fixed`;
+    toast.style.cssText = 'top: 20px; right: 20px; z-index: 9999;';
+    
+    toast.innerHTML = `
+        <div class="d-flex">
+            <div class="toast-body">
+                <i class="fas fa-${type === 'success' ? 'check-circle' : 'info-circle'} me-2"></i>
+                ${message}
+            </div>
+            <button type="button" class="btn-close btn-close-white me-2 m-auto" data-bs-dismiss="toast"></button>
+        </div>
+    `;
+    
+    document.body.appendChild(toast);
+    
+    const bsToast = new bootstrap.Toast(toast, { delay: 3000 });
+    bsToast.show();
+    
+    toast.addEventListener('hidden.bs.toast', function () {
+        document.body.removeChild(toast);
+    });
+}

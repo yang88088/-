@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <title>股权设计工具</title>
+    <style>
+        body { font-family: Arial; padding: 20px; }
+        .card { background: white; padding: 20px; margin: 10px; border-radius: 10px; box-shadow: 0 2px 5px rgba(0,0,0,0.1); }
+        button { background: #007bff; color: white; border: none; padding: 10px 15px; border-radius: 5px; cursor: pointer; }
+        button:hover { background: #0056b3; }
+        input, select { padding: 8px; margin: 5px; border: 1px solid #ddd; border-radius: 4px; }
+        table { width: 100%; border-collapse: collapse; }
+        th, td { border: 1px solid #ddd; padding: 8px; text-align: left; }
+        th { background: #f8f9fa; }
+    </style>
+</head>
+<body>
+    <h1>🎯 股权设计助手（简化测试版）</h1>
+    
+    <div class="card">
+        <h3>企业信息</h3>
+        <label>行业类型：</label>
+        <select id="industry">
+            <option value="tech">科技型</option>
+            <option value="manufacturing">制造型</option>
+        </select>
+        <br>
+        <label>注册资本（万元）：</label>
+        <input type="number" id="capital" value="100">
+    </div>
+    
+    <div class="card">
+        <h3>股东信息</h3>
+        <button onclick="addShareholder()">➕ 添加股东</button>
+        <table id="shareholders">
+            <thead>
+                <tr><th>姓名</th><th>类型</th><th>出资额</th><th>操作</th></tr>
+            </thead>
+            <tbody></tbody>
+        </table>
+    </div>
+    
+    <div class="card">
+        <h3>计算结果</h3>
+        <button onclick="calculate()">开始计算</button>
+        <div id="results"></div>
+    </div>
+    
+    <script>
+        let shareholders = [];
+        
+        function addShareholder() {
+            shareholders.push({
+                name: `股东${shareholders.length + 1}`,
+                type: '创始人',
+                investment: 0
+            });
+            renderTable();
+        }
+        
+        function renderTable() {
+            const tbody = document.querySelector('#shareholders tbody');
+            tbody.innerHTML = shareholders.map((s, i) => `
+                <tr>
+                    <td><input value="${s.name}" onchange="update(${i}, 'name', this.value)"></td>
+                    <td>
+                        <select onchange="update(${i}, 'type', this.value)">
+                            <option ${s.type === '创始人' ? 'selected' : ''}>创始人</option>
+                            <option ${s.type === '联合创始人' ? 'selected' : ''}>联合创始人</option>
+                        </select>
+                    </td>
+                    <td><input type="number" value="${s.investment}" onchange="update(${i}, 'investment', this.value)"></td>
+                    <td><button onclick="remove(${i})">删除</button></td>
+                </tr>
+            `).join('');
+        }
+        
+        function update(index, field, value) {
+            shareholders[index][field] = field === 'investment' ? parseFloat(value) || 0 : value;
+        }
+        
+        function remove(index) {
+            shareholders.splice(index, 1);
+            renderTable();
+        }
+        
+        function calculate() {
+            const capital = parseFloat(document.getElementById('capital').value) || 100;
+            let total = 0;
+            
+            shareholders.forEach(s => total += s.investment);
+            
+            let html = `<h4>出资汇总</h4>`;
+            html += `<p>注册资本：${capital}万元</p>`;
+            html += `<p>总出资额：${total}万元</p>`;
+            
+            if (Math.abs(total - capital) > 0.01) {
+                html += `<p style="color:red;">⚠ 出资总额与注册资本不符（差${Math.abs(total - capital)}万元）</p>`;
+            } else {
+                html += `<p style="color:green;">✓ 出资总额正确</p>`;
+            }
+            
+            html += `<h4>股权分配</h4>`;
+            shareholders.forEach(s => {
+                const percent = ((s.investment / capital) * 100).toFixed(1);
+                html += `<p>${s.name}（${s.type}）：${percent}%</p>`;
+            });
+            
+            document.getElementById('results').innerHTML = html;
+        }
+        
+        // 初始化2个示例股东
+        addShareholder();
+        addShareholder();
+    </script>
+</body>
+</html>
